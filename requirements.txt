@@ -7,3 +7,5 @@ langchain
 langchain-google-genai
 python-dotenv
 langgraph
+fastapi
+uvicorn[standard]
