@@ -1,7 +1,13 @@
 "use client";
 
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
+
+interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+}
 
 interface RecognitionResultEvent {
   resultIndex: number;
@@ -35,22 +41,30 @@ function decodeHeader(value: string | null): string {
 
 export default function Home() {
   const [text, setText] = useState("");
-  const [answer, setAnswer] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [status, setStatus] = useState("Ready");
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const threadIdRef = useRef<string | null>(null);
+  const conversationEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    conversationEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const message = text.trim();
     if (!message || busy) return;
 
+    setMessages((current) => [
+      ...current,
+      { id: crypto.randomUUID(), role: "user", content: message },
+    ]);
     setBusy(true);
     setStatus("Thinking…");
-    setAnswer("");
 
     try {
       threadIdRef.current ??= crypto.randomUUID();
@@ -64,7 +78,14 @@ export default function Home() {
         throw new Error(`The assistant returned an error (${response.status}).`);
       }
 
-      setAnswer(decodeHeader(response.headers.get("X-Assistant-Response")));
+      setMessages((current) => [
+        ...current,
+        {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: decodeHeader(response.headers.get("X-Assistant-Response")),
+        },
+      ]);
       setText("");
       setStatus("Streaming voice response…");
       await playResponse(response);
@@ -202,20 +223,40 @@ export default function Home() {
           Ask a question by voice or text. Your reply will speak as it streams.
         </p>
 
-        <div className="conversation" aria-live="polite">
-          {answer ? (
-            <>
-              <div className="message">Response</div>
-              <div className="answer">
-                <ReactMarkdown>{answer}</ReactMarkdown>
-              </div>
-            </>
-          ) : (
+        <div
+          className={`conversation${messages.length ? " has-messages" : ""}`}
+          aria-live="polite"
+        >
+          {messages.length === 0 ? (
             <div className="empty-state">
               <span className="orb" aria-hidden="true" />
               <p>Your next conversation starts here.</p>
             </div>
+          ) : (
+            messages.map((message) => (
+              <article
+                className={`chat-message ${message.role}`}
+                key={message.id}
+              >
+                <div className="message-label">
+                  {message.role === "user" ? "You" : "Assistant"}
+                </div>
+                <div className="message-content">
+                  {message.role === "assistant" ? (
+                    <div className="answer">
+                      <ReactMarkdown>{message.content}</ReactMarkdown>
+                    </div>
+                  ) : (
+                    message.content
+                  )}
+                </div>
+              </article>
+            ))
           )}
+          {busy && messages[messages.length - 1]?.role === "user" && (
+            <div className="thinking" role="status">Thinking…</div>
+          )}
+          <div ref={conversationEndRef} />
         </div>
 
         <form className="composer" onSubmit={submit}>
