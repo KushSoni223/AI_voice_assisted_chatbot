@@ -1,0 +1,9 @@
+sounddevice
+soundfile
+numpy
+faster-whisper
+av>=18.1.1,<19
+langchain
+langchain-google-genai
+python-dotenv
+langgraph
